@@ -142,7 +142,7 @@ const initialProducts = [
     price: 3185,
     icon: '🍷',
     color: '#7b2535',
-    image: 'images/Marqués_de_Cáceres_GranReserva.jpg',
+    image: 'images/Marqués_de_Cáceres_Gran_Reserva_2019.jpg',
     in_stock: 1,
     stock_quantity: 1,
     reorder_level: 15
