@@ -2609,6 +2609,9 @@
                 <option value="delivered">Delivered</option>
                 <option value="cancelled">Cancelled</option>
               </select>
+              <button class="btn-danger js-admin-only-reset" style="display:none; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="deleteAllOrders()">
+                🗑️ Delete All Orders
+              </button>
               <button class="btn-danger js-admin-only-reset" style="display:none; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="resetOrdersAndCustomers()">
                 Reset Orders &amp; Customers
               </button>
@@ -4620,6 +4623,11 @@
                 <button class="btn-outline" style="padding:0.3rem 0.5rem; font-size:0.75rem;" onclick='alert("Full Delivery Address:\\n${o.address}\\n${o.barangay}, ${o.city}, ${o.province} ${o.zip}\\nNotes: ${o.notes || "None"}")'>
                   Details
                 </button>
+                ${currentUser && currentUser.role === 'admin' ? `
+                  <button class="btn-danger" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="deleteOrder(${o.id}, '${o.order_number}')">
+                    Delete
+                  </button>
+                ` : ''}
               </div>
             </td>
           </tr>
@@ -4656,6 +4664,40 @@
         body: JSON.stringify({ status })
       });
       refreshAll();
+    }
+
+    async function deleteOrder(id, orderNumber) {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      if (!confirm(`Are you sure you want to permanently delete order "${orderNumber}"?`)) return;
+      try {
+        const res = await fetch(`/api/orders/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to delete order');
+        showToast(`✓ Order "${orderNumber}" deleted.`);
+        refreshAll();
+      } catch (err) {
+        alert('Failed to delete order: ' + err.message);
+      }
+    }
+
+    async function deleteAllOrders() {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      if (!confirm('WARNING: This will permanently delete ALL customer orders and reset the orders count to zero.\n\nAre you sure you want to continue?')) return;
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to delete all orders');
+        showToast(`✓ Deleted ${data.deletedCount} order(s). Customer orders reset to zero.`);
+        refreshAll();
+      } catch (err) {
+        alert('Failed to delete all orders: ' + err.message);
+      }
     }
 
     // Load Sophisticated Customer Profiles

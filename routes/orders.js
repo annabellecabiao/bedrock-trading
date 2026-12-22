@@ -74,6 +74,10 @@ router.post('/', optionalAuth, (req, res) => {
       (notes || '').trim()
     );
 
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      db.syncDatabaseToPersistentStorage();
+    }
+
     res.status(201).json({
       message: 'Order placed successfully!',
       orderNumber,
@@ -120,7 +124,7 @@ router.get('/', authenticate, (req, res) => {
 });
 
 // PATCH /api/orders/:id/status (Admin only)
-router.patch('/:id/status', authenticate, requireRole('admin'), (req, res) => {
+router.patch('/:id/status', authenticate, requireRole('admin'), async (req, res) => {
   try {
     const { status } = req.body;
     const valid = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
@@ -133,9 +137,75 @@ router.patch('/:id/status', authenticate, requireRole('admin'), (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      await db.syncDatabaseToPersistentStorage();
+    }
+
     res.json({ message: 'Order status updated successfully', status });
   } catch (err) {
     res.status(500).json({ error: 'Failed to update order status' });
+  }
+});
+
+// DELETE /api/orders (Admin only) - Delete all customer orders and reset orders count to zero
+router.delete('/', authenticate, requireRole('admin'), async (req, res) => {
+  try {
+    const deleteAllTx = db.transaction(() => {
+      const deletedCount = db.prepare('DELETE FROM orders').run().changes;
+      const seqExists = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").get();
+      if (seqExists) {
+        db.prepare("DELETE FROM sqlite_sequence WHERE name = 'orders'").run();
+      }
+      return deletedCount;
+    });
+
+    const deletedCount = deleteAllTx();
+
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      await db.syncDatabaseToPersistentStorage();
+    }
+
+    res.json({
+      message: 'All customer orders deleted and reset to zero.',
+      deletedCount,
+      remaining: 0
+    });
+  } catch (err) {
+    console.error('Delete all orders error:', err);
+    res.status(500).json({ error: 'Failed to delete all orders: ' + err.message });
+  }
+});
+
+// DELETE /api/orders/:id (Admin only) - Delete a single customer order
+router.delete('/:id', authenticate, requireRole('admin'), async (req, res) => {
+  try {
+    const deleteOneTx = db.transaction((orderId) => {
+      const result = db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
+      if (result.changes > 0) {
+        const remaining = db.prepare('SELECT COUNT(*) as count FROM orders').get().count;
+        if (remaining === 0) {
+          const seqExists = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").get();
+          if (seqExists) {
+            db.prepare("DELETE FROM sqlite_sequence WHERE name = 'orders'").run();
+          }
+        }
+      }
+      return result.changes;
+    });
+
+    const changes = deleteOneTx(req.params.id);
+    if (changes === 0) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      await db.syncDatabaseToPersistentStorage();
+    }
+
+    res.json({ message: 'Order deleted successfully', deletedId: Number(req.params.id) });
+  } catch (err) {
+    console.error('Delete order error:', err);
+    res.status(500).json({ error: 'Failed to delete order: ' + err.message });
   }
 });
 
