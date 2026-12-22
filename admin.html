@@ -1962,9 +1962,9 @@
             <div class="stat-card-sub" id="statOrdersSub">Awaiting fulfillment</div>
           </div>
           <div class="stat-card">
-            <div class="stat-card-title">Registered Users</div>
+            <div class="stat-card-title">Registered Customers</div>
             <div class="stat-card-val" id="statUsers">0</div>
-            <div class="stat-card-sub">Admin &amp; Viewer accounts</div>
+            <div class="stat-card-sub">Customer accounts</div>
           </div>
         </div>
 
@@ -2598,16 +2598,21 @@
         <div class="admin-card">
           <div class="admin-card-header">
             <h3 class="admin-card-title">Customer Orders</h3>
-            <select id="orderFilterSelect" onchange="loadOrders()"
-              style="background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding: 0.4rem 0.8rem; border-radius:6px;">
-              <option value="">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="processing">Processing</option>
-              <option value="shipped">Shipped</option>
-              <option value="delivered">Delivered</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+              <select id="orderFilterSelect" onchange="loadOrders()"
+                style="background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding: 0.4rem 0.8rem; border-radius:6px;">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="processing">Processing</option>
+                <option value="shipped">Shipped</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <button class="btn-danger js-admin-only-reset" style="display:none; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="resetOrdersAndCustomers()">
+                Reset Orders &amp; Customers
+              </button>
+            </div>
           </div>
           <div class="table-container">
             <table>
@@ -2640,7 +2645,7 @@
                 histories
               </div>
             </div>
-            <div style="display:flex; gap:0.5rem; align-items:center;">
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
               <select id="userFilterTier" onchange="loadUsers()"
                 style="background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.4rem 0.8rem; border-radius:6px; font-size:0.85rem;">
                 <option value="">All Customer Tiers</option>
@@ -2649,6 +2654,9 @@
                 <option value="Corporate Hospitality">Corporate Hospitality</option>
                 <option value="Direct Retail">Direct Retail</option>
               </select>
+              <button class="btn-danger js-admin-only-reset" style="display:none; padding:0.4rem 0.8rem; font-size:0.8rem;" onclick="resetOrdersAndCustomers()">
+                Reset Orders &amp; Customers
+              </button>
             </div>
           </div>
           <div class="table-container">
@@ -3453,6 +3461,9 @@
       const badgeFinancial = document.getElementById('badgeFinancialRole');
       if (badgeSales) badgeSales.textContent = isViewer ? 'Locked' : 'Admin Only';
       if (badgeFinancial) badgeFinancial.textContent = isViewer ? 'Locked' : 'Admin Only';
+      document.querySelectorAll('.js-admin-only-reset').forEach(btn => {
+        btn.style.display = isViewer ? 'none' : 'inline-flex';
+      });
 
       refreshAll();
     }
@@ -4570,7 +4581,10 @@
         allOrdersList = data.orders || [];
 
         const tbody = document.getElementById('ordersTableBody');
-        tbody.innerHTML = data.orders.map(o => `
+        if (!allOrdersList.length) {
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--admin-muted);">No orders found.</td></tr>';
+        } else {
+          tbody.innerHTML = allOrdersList.map(o => `
           <tr>
             <td><strong style="color:var(--admin-gold);">${o.order_number}</strong></td>
             <td>${new Date(o.created_at).toLocaleDateString()}</td>
@@ -4610,9 +4624,13 @@
             </td>
           </tr>
         `).join('');
+        }
 
         const overviewTbody = document.getElementById('overviewOrdersTable');
-        overviewTbody.innerHTML = data.orders.slice(0, 5).map(o => `
+        if (!allOrdersList.length) {
+          overviewTbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:1.5rem; color:var(--admin-muted);">No orders yet.</td></tr>';
+        } else {
+          overviewTbody.innerHTML = allOrdersList.slice(0, 5).map(o => `
           <tr>
             <td><strong>${o.order_number}</strong></td>
             <td>${o.customer_name}</td>
@@ -4622,6 +4640,7 @@
             <td><span class="badge-status ${o.status}">${o.status}</span></td>
           </tr>
         `).join('');
+        }
       } catch (e) {
         console.error(e);
       }
@@ -4652,7 +4671,10 @@
         }
 
         const tbody = document.getElementById('usersTableBody');
-        tbody.innerHTML = users.map(u => {
+        if (!users.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--admin-muted);">No customers found.</td></tr>';
+        } else {
+          tbody.innerHTML = users.map(u => {
           const initials = (u.full_name || u.username).split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
           const tier = u.customer_tier || 'Direct Retail';
           let tierClass = 'vip';
@@ -4702,8 +4724,36 @@
             </tr>
           `;
         }).join('');
+        }
       } catch (e) {
         console.error(e);
+      }
+    }
+
+    async function resetOrdersAndCustomers() {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      const typed = prompt(
+        'WARNING: This will permanently delete ALL orders and ALL non-admin customer accounts (admin accounts are preserved).\n\nType RESET to confirm:'
+      );
+      if (typed !== 'RESET') {
+        if (typed !== null) showToast('Reset cancelled — confirmation text did not match.');
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/reset-orders-customers', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ confirm: 'RESET_ORDERS_AND_CUSTOMERS' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to reset orders and customers');
+        showToast(`✓ Reset complete: ${data.deleted.orders} orders & ${data.deleted.customers} customers removed.`);
+        refreshAll();
+      } catch (err) {
+        alert('Reset failed: ' + err.message);
       }
     }
 

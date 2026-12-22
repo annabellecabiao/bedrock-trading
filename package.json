@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node db/seed.js",
-    "sync-seed": "node db/seed.js --sync"
+    "sync-seed": "node db/seed.js --sync",
+    "reset:orders-customers": "node db/reset-orders-customers.js"
   },
   "keywords": [],
   "author": "",

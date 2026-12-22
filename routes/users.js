@@ -19,6 +19,7 @@ router.get('/', authenticate, requireRole('admin'), (req, res) => {
         MAX(o.created_at) as last_order_date
       FROM users u
       LEFT JOIN orders o ON o.user_id = u.id OR (o.email = u.email AND o.email IS NOT NULL AND o.email != '')
+      WHERE u.role != 'admin'
       GROUP BY u.id
       ORDER BY total_spent DESC, u.created_at DESC
     `).all();

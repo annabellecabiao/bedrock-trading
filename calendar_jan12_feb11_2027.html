@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Activity Calendar: Jan 12 – Feb 11, 2027</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --bg-page: #f8fafc;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #cbd5e1;
+      --cell-active-bg: #ffffff;
+      --cell-inactive-bg: #f1f5f9;
+      --line-color: #e2e8f0;
+      --badge-bg: #eff6ff;
+      --badge-text: #1e40af;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+
+    /* Header Bar */
+    header {
+      background: white;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .header-titles h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-titles p {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: white;
+      color: var(--text-main);
+      transition: all 0.15s ease;
+    }
+
+    button:hover {
+      background: #f8fafc;
+      border-color: #94a3b8;
+    }
+
+    button.btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+
+    button.btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .view-toggles {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+
+    .view-toggle-btn {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .view-toggle-btn.active {
+      background: white;
+      color: var(--text-main);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    /* Calendar Grid */
+    .calendar-container {
+      background: white;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+    }
+
+    .weekday-header-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      background: #f8fafc;
+      border-bottom: 2px solid var(--border-color);
+      text-align: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+    }
+
+    .weekday-header-cell {
+      padding: 12px 6px;
+      border-right: 1px solid var(--border-color);
+    }
+
+    .weekday-header-cell:last-child {
+      border-right: none;
+    }
+
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+    }
+
+    .day-cell {
+      min-height: 145px;
+      border-right: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-color);
+      background: var(--cell-active-bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .day-cell:nth-child(7n) {
+      border-right: none;
+    }
+
+    .day-cell.inactive {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f8fafc,
+        #f8fafc 10px,
+        #f1f5f9 10px,
+        #f1f5f9 20px
+      );
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    .day-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      border-bottom: 1px solid #f1f5f9;
+      background: #fafafa;
+    }
+
+    .inactive .day-header {
+      background: transparent;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+
+    .date-num {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: #1e293b;
+    }
+
+    .inactive .date-num {
+      color: #94a3b8;
+    }
+
+    .month-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: #64748b;
+      margin-left: 4px;
+    }
+
+    .day-count-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      padding: 2px 7px;
+      border-radius: 12px;
+      border: 1px solid #bfdbfe;
+    }
+
+    .activity-area {
+      flex: 1;
+      width: 100%;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      color: #1e293b;
+      border: none;
+      resize: none;
+      outline: none;
+      background: repeating-linear-gradient(
+        transparent,
+        transparent 23px,
+        var(--line-color) 24px
+      );
+      line-height: 24px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .activity-area:focus {
+      background-color: #fffdf5;
+    }
+
+    .inactive-notice {
+      padding: 16px 8px;
+      text-align: center;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      font-style: italic;
+    }
+
+    /* Agenda View */
+    .agenda-container {
+      display: none;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+    }
+
+    .agenda-card {
+      background: white;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .agenda-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #f1f5f9;
+      margin-bottom: 10px;
+    }
+
+    .agenda-date {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .agenda-weekday {
+      font-size: 0.85rem;
+      color: var(--primary);
+      font-weight: 600;
+      margin-left: 6px;
+    }
+
+    .agenda-textarea {
+      width: 100%;
+      min-height: 100px;
+      border: none;
+      outline: none;
+      font-family: inherit;
+      font-size: 0.9rem;
+      color: #1e293b;
+      background: repeating-linear-gradient(
+        transparent,
+        transparent 23px,
+        var(--line-color) 24px
+      );
+      line-height: 24px;
+      resize: vertical;
+    }
+
+    /* Autosave toast notification */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: white;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Print styles */
+    @media print {
+      body {
+        background: white !important;
+        padding: 0 !important;
+        color: black !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      .container {
+        max-width: 100% !important;
+        margin: 0 !important;
+      }
+
+      .calendar-container {
+        border: 1.5px solid #000 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        page-break-inside: avoid;
+      }
+
+      .weekday-header-row {
+        background: #f1f5f9 !important;
+        border-bottom: 1.5px solid #000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .weekday-header-cell {
+        border-right: 1px solid #000 !important;
+        padding: 6px 2px !important;
+        font-size: 0.8rem !important;
+      }
+
+      .day-cell {
+        min-height: 140px !important;
+        border-right: 1px solid #000 !important;
+        border-bottom: 1px solid #000 !important;
+      }
+
+      .day-header {
+        background: #f8fafc !important;
+        border-bottom: 1px solid #cbd5e1 !important;
+        padding: 4px 6px !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .day-count-badge {
+        border: 1px solid #64748b !important;
+        color: #000 !important;
+        background: none !important;
+      }
+
+      .activity-area {
+        background: repeating-linear-gradient(
+          transparent,
+          transparent 21px,
+          #cbd5e1 22px
+        ) !important;
+        line-height: 22px !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .day-cell.inactive {
+        background: #f8fafc !important;
+      }
+
+      @page {
+        size: landscape;
+        margin: 0.8cm;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header class="no-print">
+    <div class="header-titles">
+      <h1>🗓️ Daily Activity Calendar</h1>
+      <p>January 12, 2027 – February 11, 2027 &bull; <strong>31 Days Total</strong> (Type directly in boxes or print out)</p>
+    </div>
+
+    <div class="btn-group">
+      <div class="view-toggles">
+        <button class="view-toggle-btn active" id="btnGridView" onclick="switchView('grid')">📅 Calendar Grid</button>
+        <button class="view-toggle-btn" id="btnAgendaView" onclick="switchView('agenda')">📝 Daily Agenda</button>
+      </div>
+      <button class="btn-primary" onclick="window.print()">🖨️ Print / Save PDF</button>
+      <button onclick="exportToText()">📋 Export Notes</button>
+      <button onclick="clearAllData()">🧹 Clear All</button>
+    </div>
+  </header>
+
+  <!-- GRID VIEW -->
+  <div id="gridView" class="calendar-container">
+    <div class="weekday-header-row">
+      <div class="weekday-header-cell">Sunday</div>
+      <div class="weekday-header-cell">Monday</div>
+      <div class="weekday-header-cell">Tuesday</div>
+      <div class="weekday-header-cell">Wednesday</div>
+      <div class="weekday-header-cell">Thursday</div>
+      <div class="weekday-header-cell">Friday</div>
+      <div class="weekday-header-cell">Saturday</div>
+    </div>
+
+    <div class="calendar-grid">
+      <div class="day-cell inactive">
+        <div class="day-header">
+          <span class="date-num">10 <span class="month-tag">Jan</span></span>
+        </div>
+        <div class="inactive-notice">Outside range</div>
+      </div>
+      <div class="day-cell inactive">
+        <div class="day-header">
+          <span class="date-num">11 <span class="month-tag">Jan</span></span>
+        </div>
+        <div class="inactive-notice">Outside range</div>
+      </div>
+      <div class="day-cell" data-date="2027-01-12">
+        <div class="day-header">
+          <span class="date-num">12 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 1</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-12" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-13">
+        <div class="day-header">
+          <span class="date-num">13 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 2</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-13" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-14">
+        <div class="day-header">
+          <span class="date-num">14 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 3</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-14" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-15">
+        <div class="day-header">
+          <span class="date-num">15 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 4</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-15" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-16">
+        <div class="day-header">
+          <span class="date-num">16 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 5</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-16" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-17">
+        <div class="day-header">
+          <span class="date-num">17 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 6</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-17" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-18">
+        <div class="day-header">
+          <span class="date-num">18 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 7</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-18" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-19">
+        <div class="day-header">
+          <span class="date-num">19 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 8</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-19" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-20">
+        <div class="day-header">
+          <span class="date-num">20 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 9</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-20" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-21">
+        <div class="day-header">
+          <span class="date-num">21 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 10</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-21" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-22">
+        <div class="day-header">
+          <span class="date-num">22 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 11</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-22" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-23">
+        <div class="day-header">
+          <span class="date-num">23 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 12</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-23" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-24">
+        <div class="day-header">
+          <span class="date-num">24 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 13</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-24" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-25">
+        <div class="day-header">
+          <span class="date-num">25 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 14</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-25" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-26">
+        <div class="day-header">
+          <span class="date-num">26 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 15</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-26" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-27">
+        <div class="day-header">
+          <span class="date-num">27 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 16</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-27" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-28">
+        <div class="day-header">
+          <span class="date-num">28 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 17</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-28" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-29">
+        <div class="day-header">
+          <span class="date-num">29 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 18</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-29" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-30">
+        <div class="day-header">
+          <span class="date-num">30 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 19</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-30" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-01-31">
+        <div class="day-header">
+          <span class="date-num">31 <span class="month-tag">Jan</span></span>
+          <span class="day-count-badge">Day 20</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-01-31" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-01">
+        <div class="day-header">
+          <span class="date-num">1 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 21</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-01" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-02">
+        <div class="day-header">
+          <span class="date-num">2 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 22</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-02" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-03">
+        <div class="day-header">
+          <span class="date-num">3 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 23</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-03" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-04">
+        <div class="day-header">
+          <span class="date-num">4 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 24</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-04" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-05">
+        <div class="day-header">
+          <span class="date-num">5 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 25</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-05" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-06">
+        <div class="day-header">
+          <span class="date-num">6 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 26</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-06" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-07">
+        <div class="day-header">
+          <span class="date-num">7 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 27</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-07" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-08">
+        <div class="day-header">
+          <span class="date-num">8 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 28</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-08" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-09">
+        <div class="day-header">
+          <span class="date-num">9 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 29</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-09" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-10">
+        <div class="day-header">
+          <span class="date-num">10 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 30</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-10" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell" data-date="2027-02-11">
+        <div class="day-header">
+          <span class="date-num">11 <span class="month-tag">Feb</span></span>
+          <span class="day-count-badge">Day 31</span>
+        </div>
+        <textarea class="activity-area" data-key="2027-02-11" placeholder="Daily activities..."></textarea>
+      </div>
+      <div class="day-cell inactive">
+        <div class="day-header">
+          <span class="date-num">12 <span class="month-tag">Feb</span></span>
+        </div>
+        <div class="inactive-notice">Outside range</div>
+      </div>
+      <div class="day-cell inactive">
+        <div class="day-header">
+          <span class="date-num">13 <span class="month-tag">Feb</span></span>
+        </div>
+        <div class="inactive-notice">Outside range</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AGENDA VIEW -->
+  <div id="agendaView" class="agenda-container">
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 12, 2027</span>
+          <span class="agenda-weekday">Tuesday</span>
+        </div>
+        <span class="day-count-badge">Day 1 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-12" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 13, 2027</span>
+          <span class="agenda-weekday">Wednesday</span>
+        </div>
+        <span class="day-count-badge">Day 2 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-13" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 14, 2027</span>
+          <span class="agenda-weekday">Thursday</span>
+        </div>
+        <span class="day-count-badge">Day 3 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-14" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 15, 2027</span>
+          <span class="agenda-weekday">Friday</span>
+        </div>
+        <span class="day-count-badge">Day 4 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-15" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 16, 2027</span>
+          <span class="agenda-weekday">Saturday</span>
+        </div>
+        <span class="day-count-badge">Day 5 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-16" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 17, 2027</span>
+          <span class="agenda-weekday">Sunday</span>
+        </div>
+        <span class="day-count-badge">Day 6 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-17" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 18, 2027</span>
+          <span class="agenda-weekday">Monday</span>
+        </div>
+        <span class="day-count-badge">Day 7 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-18" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 19, 2027</span>
+          <span class="agenda-weekday">Tuesday</span>
+        </div>
+        <span class="day-count-badge">Day 8 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-19" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 20, 2027</span>
+          <span class="agenda-weekday">Wednesday</span>
+        </div>
+        <span class="day-count-badge">Day 9 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-20" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 21, 2027</span>
+          <span class="agenda-weekday">Thursday</span>
+        </div>
+        <span class="day-count-badge">Day 10 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-21" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 22, 2027</span>
+          <span class="agenda-weekday">Friday</span>
+        </div>
+        <span class="day-count-badge">Day 11 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-22" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 23, 2027</span>
+          <span class="agenda-weekday">Saturday</span>
+        </div>
+        <span class="day-count-badge">Day 12 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-23" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 24, 2027</span>
+          <span class="agenda-weekday">Sunday</span>
+        </div>
+        <span class="day-count-badge">Day 13 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-24" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 25, 2027</span>
+          <span class="agenda-weekday">Monday</span>
+        </div>
+        <span class="day-count-badge">Day 14 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-25" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 26, 2027</span>
+          <span class="agenda-weekday">Tuesday</span>
+        </div>
+        <span class="day-count-badge">Day 15 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-26" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 27, 2027</span>
+          <span class="agenda-weekday">Wednesday</span>
+        </div>
+        <span class="day-count-badge">Day 16 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-27" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 28, 2027</span>
+          <span class="agenda-weekday">Thursday</span>
+        </div>
+        <span class="day-count-badge">Day 17 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-28" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 29, 2027</span>
+          <span class="agenda-weekday">Friday</span>
+        </div>
+        <span class="day-count-badge">Day 18 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-29" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 30, 2027</span>
+          <span class="agenda-weekday">Saturday</span>
+        </div>
+        <span class="day-count-badge">Day 19 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-30" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">January 31, 2027</span>
+          <span class="agenda-weekday">Sunday</span>
+        </div>
+        <span class="day-count-badge">Day 20 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-01-31" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 1, 2027</span>
+          <span class="agenda-weekday">Monday</span>
+        </div>
+        <span class="day-count-badge">Day 21 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-01" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 2, 2027</span>
+          <span class="agenda-weekday">Tuesday</span>
+        </div>
+        <span class="day-count-badge">Day 22 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-02" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 3, 2027</span>
+          <span class="agenda-weekday">Wednesday</span>
+        </div>
+        <span class="day-count-badge">Day 23 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-03" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 4, 2027</span>
+          <span class="agenda-weekday">Thursday</span>
+        </div>
+        <span class="day-count-badge">Day 24 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-04" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 5, 2027</span>
+          <span class="agenda-weekday">Friday</span>
+        </div>
+        <span class="day-count-badge">Day 25 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-05" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 6, 2027</span>
+          <span class="agenda-weekday">Saturday</span>
+        </div>
+        <span class="day-count-badge">Day 26 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-06" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 7, 2027</span>
+          <span class="agenda-weekday">Sunday</span>
+        </div>
+        <span class="day-count-badge">Day 27 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-07" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 8, 2027</span>
+          <span class="agenda-weekday">Monday</span>
+        </div>
+        <span class="day-count-badge">Day 28 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-08" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 9, 2027</span>
+          <span class="agenda-weekday">Tuesday</span>
+        </div>
+        <span class="day-count-badge">Day 29 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-09" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 10, 2027</span>
+          <span class="agenda-weekday">Wednesday</span>
+        </div>
+        <span class="day-count-badge">Day 30 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-10" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+    <div class="agenda-card">
+      <div class="agenda-card-header">
+        <div>
+          <span class="agenda-date">February 11, 2027</span>
+          <span class="agenda-weekday">Thursday</span>
+        </div>
+        <span class="day-count-badge">Day 31 of 31</span>
+      </div>
+      <textarea class="agenda-textarea" data-key="2027-02-11" placeholder="Write tasks, priorities, or reflections for this day..."></textarea>
+    </div>
+  </div>
+</div>
+
+<div id="toast">Changes saved</div>
+
+<script>
+  const STORAGE_PREFIX = 'cal_2027_act_';
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 1800);
+  }
+
+  // Sync inputs across Grid and Agenda views + localStorage
+  function initStorage() {
+    const textareas = document.querySelectorAll('textarea[data-key]');
+    
+    // Load existing
+    textareas.forEach(ta => {
+      const key = ta.dataset.key;
+      const saved = localStorage.getItem(STORAGE_PREFIX + key);
+      if (saved !== null) {
+        ta.value = saved;
+      }
+
+      // Input event listener
+      ta.addEventListener('input', (e) => {
+        const val = e.target.value;
+        localStorage.setItem(STORAGE_PREFIX + key, val);
+        
+        // Sync the other textarea with the same key
+        document.querySelectorAll(`textarea[data-key="${key}"]`).forEach(other => {
+          if (other !== e.target) {
+            other.value = val;
+          }
+        });
+        showToast('Auto-saved');
+      });
+    });
+  }
+
+  function switchView(view) {
+    const grid = document.getElementById('gridView');
+    const agenda = document.getElementById('agendaView');
+    const btnGrid = document.getElementById('btnGridView');
+    const btnAgenda = document.getElementById('btnAgendaView');
+
+    if (view === 'grid') {
+      grid.style.display = 'block';
+      agenda.style.display = 'none';
+      btnGrid.classList.add('active');
+      btnAgenda.classList.remove('active');
+    } else {
+      grid.style.display = 'none';
+      agenda.style.display = 'grid';
+      btnGrid.classList.remove('active');
+      btnAgenda.classList.add('active');
+    }
+  }
+
+  function clearAllData() {
+    if (confirm("Are you sure you want to clear all activities for this calendar?")) {
+      const textareas = document.querySelectorAll('textarea[data-key]');
+      textareas.forEach(ta => {
+        ta.value = '';
+        localStorage.removeItem(STORAGE_PREFIX + ta.dataset.key);
+      });
+      showToast('Calendar cleared');
+    }
+  }
+
+  function exportToText() {
+    let output = "# Daily Activities Calendar (Jan 12 – Feb 11, 2027)\n\n";
+    const keys = Array.from(document.querySelectorAll('#gridView textarea[data-key]')).map(ta => ta.dataset.key);
+    
+    let hasContent = false;
+    keys.forEach(k => {
+      const val = localStorage.getItem(STORAGE_PREFIX + k);
+      if (val && val.trim()) {
+        hasContent = true;
+        output += `### ${k}\n${val.trim()}\n\n`;
+      }
+    });
+
+    if (!hasContent) {
+      alert("No activities have been typed in yet! Enter some daily notes first.");
+      return;
+    }
+
+    const blob = new Blob([output], { type: 'text/markdown;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = "Daily_Activities_Jan12_Feb11_2027.md";
+    link.click();
+  }
+
+  document.addEventListener('DOMContentLoaded', initStorage);
+</script>
+
+</body>
+</html>

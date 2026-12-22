@@ -44,7 +44,7 @@ app.get('/api/stats', authenticate, requireRole('admin'), (req, res) => {
     const leadsTotalCount = db.prepare('SELECT COUNT(*) as count FROM leads').get().count;
     const ordersPendingCount = db.prepare("SELECT COUNT(*) as count FROM orders WHERE status = 'pending'").get().count;
     const ordersTotalCount = db.prepare('SELECT COUNT(*) as count FROM orders').get().count;
-    const usersCount = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
+    const usersCount = db.prepare("SELECT COUNT(*) as count FROM users WHERE role != 'admin'").get().count;
 
     res.json({
       products: productsCount,
@@ -54,6 +54,57 @@ app.get('/api/stats', authenticate, requireRole('admin'), (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch dashboard stats' });
+  }
+});
+
+// Admin-only reset endpoint for Orders & Customers (non-admin accounts)
+app.post('/api/admin/reset-orders-customers', authenticate, requireRole('admin'), async (req, res) => {
+  try {
+    const { confirm } = req.body || {};
+    if (confirm !== 'RESET_ORDERS_AND_CUSTOMERS') {
+      return res.status(400).json({
+        error: "Confirmation required. Send { \"confirm\": \"RESET_ORDERS_AND_CUSTOMERS\" } to proceed."
+      });
+    }
+
+    const resetTx = db.transaction(() => {
+      const deletedOrders = db.prepare('DELETE FROM orders').run().changes;
+      const deletedCustomers = db.prepare("DELETE FROM users WHERE role != 'admin'").run().changes;
+
+      // Reset autoincrement counters cleanly without affecting existing admin IDs
+      const seqExists = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").get();
+      if (seqExists) {
+        db.prepare("DELETE FROM sqlite_sequence WHERE name = 'orders'").run();
+        const maxUserId = db.prepare('SELECT COALESCE(MAX(id), 0) as maxId FROM users').get().maxId;
+        db.prepare("UPDATE sqlite_sequence SET seq = ? WHERE name = 'users'").run(maxUserId);
+      }
+
+      const remainingAdmins = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get().count;
+      return { deletedOrders, deletedCustomers, remainingAdmins };
+    });
+
+    const summary = resetTx();
+
+    // Immediately persist to Azure File Share if running in Linux container
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      await db.syncDatabaseToPersistentStorage();
+    }
+
+    res.json({
+      message: 'Orders and customer accounts reset to zero. Admin accounts preserved.',
+      deleted: {
+        orders: summary.deletedOrders,
+        customers: summary.deletedCustomers
+      },
+      remaining: {
+        orders: 0,
+        customers: 0,
+        admins: summary.remainingAdmins
+      }
+    });
+  } catch (err) {
+    console.error('Reset orders/customers error:', err);
+    res.status(500).json({ error: 'Failed to reset orders and customers: ' + err.message });
   }
 });
 
