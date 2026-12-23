@@ -1,10 +1,7 @@
 name: Build & Deploy to Azure
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+  workflow_dispatch: # Manual trigger only (auto-deploy now handled by Railway)
 
 env:
   ACR_NAME: acrbedrocktrading

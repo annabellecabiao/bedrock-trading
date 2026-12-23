@@ -11,18 +11,22 @@ if (!fs.existsSync(persistentDir)) {
   try { fs.mkdirSync(persistentDir, { recursive: true }); } catch (e) {}
 }
 
-// 2. High-Speed Local Runtime Path (Local container disk, immune to SMB lock contention)
-// On Windows / local development: keep standard path. On Linux / Azure container: use /tmp/bedrock_runtime
-const isLinuxContainer = process.platform === 'linux';
-const localDir = isLinuxContainer ? '/tmp/bedrock_runtime' : persistentDir;
-const localDbPath = isLinuxContainer ? path.join(localDir, 'bedrock.db') : persistentDbPath;
+// 2. High-Speed Local Runtime Path (for Azure Files SMB mounts to avoid lock contention).
+// On Windows, local dev, and Railway native SSD volumes, write directly to persistentDbPath.
+const useLocalRuntimeCache =
+  process.platform === 'linux' &&
+  !process.env.RAILWAY_ENVIRONMENT &&
+  !process.env.RAILWAY_VOLUME_MOUNT_PATH &&
+  process.env.SQLITE_USE_LOCAL_CACHE !== 'false';
+const localDir = useLocalRuntimeCache ? '/tmp/bedrock_runtime' : persistentDir;
+const localDbPath = useLocalRuntimeCache ? path.join(localDir, 'bedrock.db') : persistentDbPath;
 
 if (!fs.existsSync(localDir)) {
   fs.mkdirSync(localDir, { recursive: true });
 }
 
-// 3. Restore existing database from persistent cloud storage if available
-if (isLinuxContainer && fs.existsSync(persistentDbPath)) {
+// 3. Restore existing database from persistent cloud storage if using local runtime cache
+if (useLocalRuntimeCache && fs.existsSync(persistentDbPath)) {
   try {
     console.log('[DB] Loading existing database from persistent cloud storage...');
     fs.copyFileSync(persistentDbPath, localDbPath);
@@ -32,7 +36,7 @@ if (isLinuxContainer && fs.existsSync(persistentDbPath)) {
   }
 }
 
-// 4. Connect SQLite to the FAST LOCAL file
+// 4. Connect SQLite to the runtime database file
 let db = new Database(localDbPath, { timeout: 15000 });
 try {
   db.pragma('journal_mode = WAL');
@@ -41,10 +45,10 @@ try {
 }
 db.pragma('foreign_keys = ON');
 
-// 5. Function to continuously backup the local database to Azure persistent storage
+// 5. Function to continuously backup the local database to Azure persistent storage (when using local cache)
 let isBackingUp = false;
 async function syncDatabaseToPersistentStorage() {
-  if (!isLinuxContainer || isBackingUp) return;
+  if (!useLocalRuntimeCache || isBackingUp) return;
   isBackingUp = true;
   try {
     await db.backup(persistentDbPath);
@@ -55,8 +59,8 @@ async function syncDatabaseToPersistentStorage() {
   }
 }
 
-// Background auto-sync to Azure Files every 15 seconds + on shutdown
-if (isLinuxContainer) {
+// Background auto-sync to Azure Files every 15 seconds + on shutdown (only when using local cache)
+if (useLocalRuntimeCache) {
   setInterval(syncDatabaseToPersistentStorage, 15000).unref();
   process.on('SIGTERM', async () => {
     console.log('[DB] Container stopping, synchronizing database to persistent storage...');
@@ -292,7 +296,7 @@ function seedDefaultData() {
 function initDatabase() {
   runDatabaseSetup();
   console.log('[DB] Database initialized successfully.');
-  if (isLinuxContainer) {
+  if (useLocalRuntimeCache) {
     syncDatabaseToPersistentStorage();
   }
 }
