@@ -1219,6 +1219,11 @@
 
       .admin-sidebar,
       .admin-header,
+      .admin-mobile-header,
+      #adminMobileHeader,
+      .admin-mobile-dropdown-menu,
+      .report-screen-header,
+      .report-date-filter-bar,
       #authGate,
       .admin-nav,
       .btn-gold,
@@ -1419,6 +1424,7 @@
 
       table {
         width: 100% !important;
+        min-width: 0 !important;
         border-collapse: collapse !important;
         color: #000000 !important;
         font-size: 8pt !important;
@@ -1814,7 +1820,7 @@
   <!-- ADMIN DASHBOARD LAYOUT -->
   <div id="adminLayout" class="admin-layout" style="display: none;">
     <!-- MOBILE TOP BAR WITH NON-BLOCKING DROPDOWN MENU -->
-    <header class="admin-mobile-header" id="adminMobileHeader">
+    <header class="admin-mobile-header no-print" id="adminMobileHeader">
       <div class="admin-mobile-brand">
         <img src="bedrock_logo.png" alt="Bedrock" class="admin-mobile-logo">
         <div>
@@ -2196,7 +2202,7 @@
                     <!-- Wine Categories Card -->
                     <div class="admin-card">
                       <div class="admin-card-header">
-                        <h3 class="admin-card-title">🍷 Wine Sub-Categories</h3>
+                        <h3 class="admin-card-title">Wine Sub-Categories</h3>
                         <span class="badge-status contacted">Spanish Wines</span>
                       </div>
                       <div id="invWineSubcatList" style="display:flex; flex-direction:column; gap:0.75rem;">
@@ -2206,7 +2212,7 @@
                     <!-- Olive Oil Categories Card -->
                     <div class="admin-card">
                       <div class="admin-card-header">
-                        <h3 class="admin-card-title">🫒 Olive Oil Sub-Categories</h3>
+                        <h3 class="admin-card-title">Olive Oil Sub-Categories</h3>
                         <span class="badge-status qualified">BUENSALUD EVOO</span>
                       </div>
                       <div id="invOilSubcatList" style="display:flex; flex-direction:column; gap:0.75rem;">
@@ -3986,14 +3992,14 @@
           const totalUnits = wineUnits + oilUnits;
           catContainer.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; padding:0.6rem 0.8rem; background:rgba(255,255,255,0.02); border-radius:6px;">
-              <div><strong>🍷 Spanish Wines</strong></div>
+              <div><strong>Spanish Wines</strong></div>
               <div style="text-align:right;">
                 <div style="color:var(--admin-gold); font-weight:700;">₱${formatMoney(wineRev)}</div>
                 <div style="font-size:0.75rem; color:var(--admin-muted);">${wineUnits} units sold</div>
               </div>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; padding:0.6rem 0.8rem; background:rgba(255,255,255,0.02); border-radius:6px;">
-              <div><strong>🫒 BUENSALUD Olive Oils</strong></div>
+              <div><strong>BUENSALUD Olive Oils</strong></div>
               <div style="text-align:right;">
                 <div style="color:#34d399; font-weight:700;">₱${formatMoney(oilRev)}</div>
                 <div style="font-size:0.75rem; color:var(--admin-muted);">${oilUnits} units sold</div>
