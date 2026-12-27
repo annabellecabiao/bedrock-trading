@@ -1722,13 +1722,18 @@
     // ======================================================================
     function addToCart(type, id) {
       const item = type === 'wine' ? wines.find(w => w.id === id) : oils.find(o => o.id === id);
-      if (!item || item.in_stock === 0) {
+      const maxStock = item && item.stock_quantity !== undefined && item.stock_quantity !== null ? Number(item.stock_quantity) : Infinity;
+      if (!item || item.in_stock === 0 || maxStock <= 0) {
         showToast('⚠️ Sorry, this product is currently out of stock.');
         return;
       }
 
       const existing = cart.find(c => c.id === id);
       if (existing) {
+        if (existing.qty >= maxStock) {
+          showToast(`⚠️ Only ${maxStock} unit(s) of ${item.name} available in stock.`);
+          return;
+        }
         existing.qty++;
       } else {
         cart.push({
@@ -1753,6 +1758,14 @@
     function changeQty(id, delta) {
       const item = cart.find(c => c.id === id);
       if (item) {
+        if (delta > 0) {
+          const prod = item.type === 'wine' ? wines.find(w => w.id === id) : oils.find(o => o.id === id);
+          const maxStock = prod && prod.stock_quantity !== undefined && prod.stock_quantity !== null ? Number(prod.stock_quantity) : Infinity;
+          if (item.qty >= maxStock) {
+            showToast(`⚠️ Only ${maxStock} unit(s) available in stock.`);
+            return;
+          }
+        }
         item.qty += delta;
         if (item.qty <= 0) removeFromCart(id);
         else updateCartUI();
@@ -1931,6 +1944,7 @@
 
         cart = [];
         updateCartUI();
+        if (typeof loadCatalogFromAPI === 'function') loadCatalogFromAPI();
         showToast(`✓ Order placed! Ref: ${data.orderNumber}`);
         alert(`🎉 Order Placed Successfully!\n\nReference Number: ${data.orderNumber}\nTotal Amount: ₱${formatMoney(data.totalAmount)}\n\nOur team in Calamba, Laguna will contact you at ${phone} to confirm delivery.`);
       } catch (err) {

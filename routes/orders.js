@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db/database');
 const { authenticate, optionalAuth, requireRole } = require('../middleware/auth');
+const { syncSeedDataFile } = require('../db/sync-seed');
 
 // Helper to generate readable order numbers
 function generateOrderNumber() {
@@ -10,8 +11,29 @@ function generateOrderNumber() {
   return `BR-${dateStr}-${rand}`;
 }
 
+// Helper to aggregate positive integer quantities per product ID
+function aggregateItemQuantities(items) {
+  const qtyByProductId = new Map();
+  for (const it of items) {
+    if (!it || !it.id) continue;
+    const productId = String(it.id).trim();
+    const qty = Math.max(1, parseInt(it.qty, 10) || 1);
+    qtyByProductId.set(productId, (qtyByProductId.get(productId) || 0) + qty);
+  }
+  return qtyByProductId;
+}
+
+// Helper to safely sync seed-data.js without failing checkout if filesystem is read-only
+function safeSyncSeedData() {
+  try {
+    syncSeedDataFile();
+  } catch (err) {
+    console.warn('[Orders] Non-fatal seed-data.js sync notice:', err.message);
+  }
+}
+
 // POST /api/orders (Public / Guest or Authenticated Viewer)
-router.post('/', optionalAuth, (req, res) => {
+router.post('/', optionalAuth, async (req, res) => {
   try {
     const {
       customer_name, email, phone, address,
@@ -32,15 +54,24 @@ router.post('/', optionalAuth, (req, res) => {
     let itemsSubtotal = 0;
 
     items.forEach(it => {
-      const q = parseInt(it.qty) || 1;
+      const q = Math.max(1, parseInt(it.qty, 10) || 1);
       const p = parseFloat(it.price) || 0;
       totalItems += q;
       itemsSubtotal += (p * q);
     });
 
     const totalAmount = itemsSubtotal + fee;
+    const qtyByProductId = aggregateItemQuantities(items);
 
-    const insert = db.prepare(`
+    const getProductStmt = db.prepare('SELECT id, name, stock_quantity, in_stock FROM products WHERE id = ?');
+    const deductStockStmt = db.prepare(`
+      UPDATE products
+      SET stock_quantity = MAX(0, stock_quantity - ?),
+          in_stock = CASE WHEN (stock_quantity - ?) <= 0 THEN 0 ELSE in_stock END,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+    const insertOrderStmt = db.prepare(`
       INSERT INTO orders (
         order_number, user_id, customer_name, email, phone,
         address, barangay, city, province, zip,
@@ -54,28 +85,60 @@ router.post('/', optionalAuth, (req, res) => {
       )
     `);
 
-    const result = insert.run(
-      orderNumber,
-      userId,
-      customer_name.trim(),
-      (email || (req.user ? req.user.email : '')).trim(),
-      phone.trim(),
-      address.trim(),
-      (barangay || '').trim(),
-      (city || '').trim(),
-      (province || '').trim(),
-      (zip || '').trim(),
-      delivery_method || 'standard',
-      fee,
-      payment_method || 'gcash',
-      JSON.stringify(items),
-      totalItems,
-      totalAmount,
-      (notes || '').trim()
-    );
+    const createOrderAndDeductStock = db.transaction(() => {
+      // 1. Validate available stock for every ordered product
+      for (const [productId, orderedQty] of qtyByProductId.entries()) {
+        const product = getProductStmt.get(productId);
+        if (!product) continue;
 
+        const currentStock = Number(product.stock_quantity) || 0;
+        if (!product.in_stock || currentStock <= 0) {
+          const err = new Error(`"${product.name}" is currently out of stock.`);
+          err.statusCode = 400;
+          throw err;
+        }
+        if (currentStock < orderedQty) {
+          const err = new Error(`Insufficient stock for "${product.name}". Only ${currentStock} unit(s) available.`);
+          err.statusCode = 400;
+          throw err;
+        }
+      }
+
+      // 2. Deduct stock levels in products table (automatically reflected in Inventory Report)
+      for (const [productId, orderedQty] of qtyByProductId.entries()) {
+        const product = getProductStmt.get(productId);
+        if (product) {
+          deductStockStmt.run(orderedQty, orderedQty, productId);
+        }
+      }
+
+      // 3. Record the customer order
+      return insertOrderStmt.run(
+        orderNumber,
+        userId,
+        customer_name.trim(),
+        (email || (req.user ? req.user.email : '')).trim(),
+        phone.trim(),
+        address.trim(),
+        (barangay || '').trim(),
+        (city || '').trim(),
+        (province || '').trim(),
+        (zip || '').trim(),
+        delivery_method || 'standard',
+        fee,
+        payment_method || 'gcash',
+        JSON.stringify(items),
+        totalItems,
+        totalAmount,
+        (notes || '').trim()
+      );
+    });
+
+    const result = createOrderAndDeductStock();
+
+    safeSyncSeedData();
     if (typeof db.syncDatabaseToPersistentStorage === 'function') {
-      db.syncDatabaseToPersistentStorage();
+      await db.syncDatabaseToPersistentStorage();
     }
 
     res.status(201).json({
@@ -87,6 +150,9 @@ router.post('/', optionalAuth, (req, res) => {
       status: 'pending'
     });
   } catch (err) {
+    if (err.statusCode === 400) {
+      return res.status(400).json({ error: err.message });
+    }
     console.error('Create order error:', err);
     res.status(500).json({ error: 'Failed to place order: ' + err.message });
   }
@@ -123,7 +189,7 @@ router.get('/', authenticate, (req, res) => {
   }
 });
 
-// PATCH /api/orders/:id/status (Admin only)
+// PATCH /api/orders/:id/status (Admin only) - Restores stock on cancel, re-deducts if un-cancelled
 router.patch('/:id/status', authenticate, requireRole('admin'), async (req, res) => {
   try {
     const { status } = req.body;
@@ -132,17 +198,67 @@ router.patch('/:id/status', authenticate, requireRole('admin'), async (req, res)
       return res.status(400).json({ error: `Invalid status. Valid values: ${valid.join(', ')}` });
     }
 
-    const result = db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(status, req.params.id);
-    if (result.changes === 0) {
+    const updateStatusTx = db.transaction((orderId, newStatus) => {
+      const existing = db.prepare('SELECT id, status, items FROM orders WHERE id = ?').get(orderId);
+      if (!existing) return null;
+
+      let parsedItems = [];
+      try {
+        parsedItems = JSON.parse(existing.items || '[]');
+      } catch {
+        parsedItems = [];
+      }
+      const qtyByProductId = aggregateItemQuantities(parsedItems);
+
+      // Restock items if cancelling a previously active order
+      if (existing.status !== 'cancelled' && newStatus === 'cancelled') {
+        const restockStmt = db.prepare(`
+          UPDATE products
+          SET stock_quantity = stock_quantity + ?,
+              in_stock = 1,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `);
+        for (const [productId, qty] of qtyByProductId.entries()) {
+          restockStmt.run(qty, productId);
+        }
+      }
+
+      // Re-deduct stock if reactivating a previously cancelled order
+      if (existing.status === 'cancelled' && newStatus !== 'cancelled') {
+        const getProdStmt = db.prepare('SELECT id, name, stock_quantity FROM products WHERE id = ?');
+        const deductStmt = db.prepare(`
+          UPDATE products
+          SET stock_quantity = MAX(0, stock_quantity - ?),
+              in_stock = CASE WHEN (stock_quantity - ?) <= 0 THEN 0 ELSE in_stock END,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `);
+        for (const [productId, qty] of qtyByProductId.entries()) {
+          const prod = getProdStmt.get(productId);
+          if (prod) {
+            deductStmt.run(qty, qty, productId);
+          }
+        }
+      }
+
+      db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(newStatus, orderId);
+      return true;
+    });
+
+    const updated = updateStatusTx(req.params.id, status);
+    if (!updated) {
       return res.status(404).json({ error: 'Order not found' });
     }
 
+    safeSyncSeedData();
     if (typeof db.syncDatabaseToPersistentStorage === 'function') {
       await db.syncDatabaseToPersistentStorage();
     }
 
     res.json({ message: 'Order status updated successfully', status });
   } catch (err) {
+    console.error('Update order status error:', err);
     res.status(500).json({ error: 'Failed to update order status' });
   }
 });

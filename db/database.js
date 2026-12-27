@@ -257,7 +257,7 @@ function seedDefaultData() {
       icon = excluded.icon,
       color = excluded.color,
       image = excluded.image,
-      in_stock = excluded.in_stock,
+      in_stock = CASE WHEN products.stock_quantity IS NOT NULL AND products.stock_quantity <= 0 THEN 0 ELSE COALESCE(products.in_stock, excluded.in_stock) END,
       stock_quantity = COALESCE(products.stock_quantity, excluded.stock_quantity),
       reorder_level = COALESCE(products.reorder_level, excluded.reorder_level)
   `);
