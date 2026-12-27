@@ -477,10 +477,39 @@ router.patch('/:id/status', authenticate, requireRole('admin'), async (req, res)
   }
 });
 
-// DELETE /api/orders (Admin only) - Delete all customer orders and reset orders count to zero
+// Helper to restore stock for unshipped orders (pending, confirmed, processing)
+function restoreUnshippedOrderStock(ordersList) {
+  const restockableStatuses = new Set(['pending', 'confirmed', 'processing']);
+  const restockStmt = db.prepare(`
+    UPDATE products
+    SET stock_quantity = stock_quantity + ?,
+        in_stock = 1,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `);
+
+  for (const ord of ordersList) {
+    if (!ord || !restockableStatuses.has(ord.status)) continue;
+    let parsedItems = [];
+    try {
+      parsedItems = JSON.parse(ord.items || '[]');
+    } catch {
+      parsedItems = [];
+    }
+    const qtyByProductId = aggregateItemQuantities(parsedItems);
+    for (const [productId, qty] of qtyByProductId.entries()) {
+      restockStmt.run(qty, productId);
+    }
+  }
+}
+
+// DELETE /api/orders (Admin only) - Delete all customer orders, restore unshipped stock, and reset to zero
 router.delete('/', authenticate, requireRole('admin'), async (req, res) => {
   try {
     const deleteAllTx = db.transaction(() => {
+      const existingOrders = db.prepare('SELECT id, status, items FROM orders').all();
+      restoreUnshippedOrderStock(existingOrders);
+
       const deletedCount = db.prepare('DELETE FROM orders').run().changes;
       const seqExists = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'").get();
       if (seqExists) {
@@ -491,12 +520,13 @@ router.delete('/', authenticate, requireRole('admin'), async (req, res) => {
 
     const deletedCount = deleteAllTx();
 
+    safeSyncSeedData();
     if (typeof db.syncDatabaseToPersistentStorage === 'function') {
       await db.syncDatabaseToPersistentStorage();
     }
 
     res.json({
-      message: 'All customer orders deleted and reset to zero.',
+      message: 'All customer orders deleted, unshipped stock restored, and orders reset to zero.',
       deletedCount,
       remaining: 0
     });
@@ -506,10 +536,15 @@ router.delete('/', authenticate, requireRole('admin'), async (req, res) => {
   }
 });
 
-// DELETE /api/orders/:id (Admin only) - Delete a single customer order
+// DELETE /api/orders/:id (Admin only) - Delete a single customer order (restoring stock if unshipped)
 router.delete('/:id', authenticate, requireRole('admin'), async (req, res) => {
   try {
     const deleteOneTx = db.transaction((orderId) => {
+      const existing = db.prepare('SELECT id, status, items FROM orders WHERE id = ?').get(orderId);
+      if (!existing) return 0;
+
+      restoreUnshippedOrderStock([existing]);
+
       const result = db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
       if (result.changes > 0) {
         const remaining = db.prepare('SELECT COUNT(*) as count FROM orders').get().count;
@@ -528,6 +563,7 @@ router.delete('/:id', authenticate, requireRole('admin'), async (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
+    safeSyncSeedData();
     if (typeof db.syncDatabaseToPersistentStorage === 'function') {
       await db.syncDatabaseToPersistentStorage();
     }
