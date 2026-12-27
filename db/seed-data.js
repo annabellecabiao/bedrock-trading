@@ -227,7 +227,7 @@ const initialProducts = [
     price: 720,
     icon: '🫒',
     color: '#4a6b20',
-    image: 'images/AOVE_BUENSALUD_PICUAL-VARIETY_750ml_PLASTIC_BOTTLE.jpg',
+    image: 'images/AOVE_BUENSALUD_PICUAL-VARIETY_750ml_PLASTIC_BOTTLE.jpeg',
     in_stock: 1,
     stock_quantity: 6,
     reorder_level: 15
