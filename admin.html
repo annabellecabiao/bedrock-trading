@@ -3136,8 +3136,10 @@
 
           <!-- Add Product Bar -->
           <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); padding:0.65rem; border-radius:8px;">
-            <select id="editOrderAddProductSelect" style="flex:1; min-width:220px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.65rem; border-radius:6px; font-size:0.84rem;"></select>
-            <input type="number" id="editOrderAddQty" value="1" min="1" style="width:72px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.55rem; border-radius:6px; font-size:0.84rem; text-align:center;">
+            <select id="editOrderAddProductSelect" style="flex:1; min-width:220px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.65rem; border-radius:6px; font-size:0.84rem;">
+              <option value="">Select Item</option>
+            </select>
+            <input type="number" id="editOrderAddQty" value="0" min="0" style="width:72px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.55rem; border-radius:6px; font-size:0.84rem; text-align:center;">
             <button type="button" class="btn-gold" style="padding:0.45rem 0.85rem; font-size:0.82rem;" onclick="addProductToEditOrder()">+ Add Item</button>
           </div>
         </div>
@@ -5184,11 +5186,12 @@
 
         // Populate Add Product selector
         const addSel = document.getElementById('editOrderAddProductSelect');
-        addSel.innerHTML = editOrderCatalogCache.map(p => {
+        addSel.innerHTML = '<option value="" selected>Select Item</option>' + editOrderCatalogCache.map(p => {
           const stock = Number(p.stock_quantity || 0);
           return `<option value="${p.id}">${p.name} — ₱${formatMoney(p.price)} (${stock} in stock)</option>`;
         }).join('');
-        document.getElementById('editOrderAddQty').value = 1;
+        addSel.value = '';
+        document.getElementById('editOrderAddQty').value = 0;
 
         renderEditOrderItems();
         document.getElementById('editOrderModal').classList.add('active');
@@ -5237,8 +5240,20 @@
     }
 
     function addProductToEditOrder() {
-      const prodId = document.getElementById('editOrderAddProductSelect').value;
-      const qty = Math.max(1, parseInt(document.getElementById('editOrderAddQty').value, 10) || 1);
+      const addSel = document.getElementById('editOrderAddProductSelect');
+      const qtyInput = document.getElementById('editOrderAddQty');
+      const prodId = addSel.value;
+      const qty = parseInt(qtyInput.value, 10) || 0;
+
+      if (!prodId) {
+        showToast('⚠️ Please select an item first.');
+        return;
+      }
+      if (qty <= 0) {
+        showToast('⚠️ Please enter a quantity greater than 0.');
+        return;
+      }
+
       const prod = editOrderCatalogCache.find(p => p.id === prodId);
       if (!prod) return;
 
@@ -5255,6 +5270,8 @@
           qty
         });
       }
+      addSel.value = '';
+      qtyInput.value = 0;
       renderEditOrderItems();
     }
 
