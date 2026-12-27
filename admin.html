@@ -2948,7 +2948,7 @@
                   <th>Total Amount</th>
                   <th>Payment</th>
                   <th>Status</th>
-                  <th>Invoice</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="dossierOrdersTableBody">
@@ -3094,6 +3094,111 @@
   </div>
 
   
+  <!-- EDIT CUSTOMER ORDER MODAL (BEFORE PAYMENT / PENDING ONLY) -->
+  <div id="editOrderModal" class="admin-modal-overlay" style="z-index: 1200;">
+    <div class="admin-modal-box" style="max-width: 780px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:0.85rem;">
+        <div>
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <h3 style="margin:0; color:#fff; font-size:1.15rem;">✏️ Modify Customer Order</h3>
+            <span id="editOrderNumberBadge" style="padding:0.2rem 0.6rem; background:rgba(196,150,60,0.15); border:1px solid var(--admin-gold); border-radius:100px; color:var(--admin-gold); font-size:0.78rem; font-weight:700;">BR-...</span>
+            <span class="badge-status pending">Unpaid / Pending</span>
+          </div>
+          <div style="font-size:0.78rem; color:var(--admin-muted); margin-top:0.25rem;">
+            Changes automatically adjust inventory stock levels and recalculate order totals before payment.
+          </div>
+        </div>
+        <button type="button" onclick="closeEditOrderModal()" class="btn-outline" style="padding:0.35rem 0.65rem;">✕</button>
+      </div>
+
+      <div id="editOrderError" style="display:none; background:rgba(220,38,38,0.2); border:1px solid #ef4444; color:#fca5a5; padding:0.7rem; border-radius:6px; font-size:0.84rem; margin-bottom:1rem;"></div>
+
+      <form id="editOrderForm" onsubmit="saveEditedOrder(event)">
+        <input type="hidden" id="editOrderId">
+
+        <!-- Editable Line Items -->
+        <div style="margin-bottom:1.15rem;">
+          <div style="font-size:0.8rem; font-weight:700; color:var(--admin-gold); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.5rem;">Order Items</div>
+          <div class="table-container" style="margin-bottom:0.75rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th style="text-align:center;">Unit Price</th>
+                  <th style="text-align:center;">Quantity</th>
+                  <th style="text-align:center;">Subtotal</th>
+                  <th style="text-align:center;">Remove</th>
+                </tr>
+              </thead>
+              <tbody id="editOrderItemsBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Add Product Bar -->
+          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.08); padding:0.65rem; border-radius:8px;">
+            <select id="editOrderAddProductSelect" style="flex:1; min-width:220px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.65rem; border-radius:6px; font-size:0.84rem;"></select>
+            <input type="number" id="editOrderAddQty" value="1" min="1" style="width:72px; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.12); padding:0.45rem 0.55rem; border-radius:6px; font-size:0.84rem; text-align:center;">
+            <button type="button" class="btn-gold" style="padding:0.45rem 0.85rem; font-size:0.82rem;" onclick="addProductToEditOrder()">+ Add Item</button>
+          </div>
+        </div>
+
+        <!-- Delivery, Payment & Customer Logistics -->
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.85rem; margin-bottom:0.85rem;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Delivery Method</label>
+            <select id="editOrderDeliveryMethod" onchange="handleEditOrderDeliveryChange()">
+              <option value="standard">Standard Delivery (₱150)</option>
+              <option value="express">Metro Manila Express (₱250)</option>
+              <option value="sameday">Same-Day Laguna (₱500)</option>
+              <option value="pickup">Store Pick-Up (Free)</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Delivery Fee (₱)</label>
+            <input type="number" id="editOrderDeliveryFee" min="0" step="0.01" oninput="recalculateEditOrderTotals()">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Payment Method</label>
+            <select id="editOrderPaymentMethod">
+              <option value="gcash">GCash</option>
+              <option value="maya">Maya</option>
+              <option value="bank">Bank Transfer</option>
+              <option value="cod">Cash on Delivery</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem; margin-bottom:0.85rem;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Delivery Address</label>
+            <input type="text" id="editOrderAddress" placeholder="Street address">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Order Notes / Instructions</label>
+            <input type="text" id="editOrderNotes" placeholder="Special instructions before payment">
+          </div>
+        </div>
+
+        <!-- Live Totals Box -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; padding:0.85rem 1rem; background:rgba(196,150,60,0.08); border:1px solid rgba(196,150,60,0.35); border-radius:8px; margin-bottom:1.25rem;">
+          <div style="font-size:0.85rem; color:#cbd5e1;">
+            Items: <strong id="editOrderTotalItemsCount" style="color:#fff;">0</strong> &nbsp;|&nbsp;
+            Subtotal: <strong id="editOrderSubtotalText" style="color:#fff;">₱0.00</strong> &nbsp;|&nbsp;
+            Delivery: <strong id="editOrderFeeText" style="color:#fff;">₱0.00</strong>
+          </div>
+          <div style="font-size:1.1rem; font-weight:800; color:var(--admin-gold);">
+            New Total: <span id="editOrderGrandTotalText">₱0.00</span>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+          <button type="button" onclick="closeEditOrderModal()" class="btn-outline">Cancel</button>
+          <button type="submit" id="saveEditedOrderBtn" class="btn-gold">💾 Save Order Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- CHANGE PASSWORD MODAL -->
   <div id="changePasswordModal" class="admin-modal-overlay">
     <div class="admin-modal-box" style="max-width: 420px;">
@@ -3513,6 +3618,7 @@
       if (typeof closeCustomerModal === 'function') closeCustomerModal();
       if (typeof closeInvoiceModal === 'function') closeInvoiceModal();
       if (typeof closeChangePasswordModal === 'function') closeChangePasswordModal();
+      if (typeof closeEditOrderModal === 'function') closeEditOrderModal();
       showAuthGate();
       clearAdminLoginInputs();
 
@@ -4639,6 +4745,11 @@
             </td>
             <td>
               <div class="actions-inline-group">
+                ${o.status === 'pending' ? `
+                  <button class="btn-outline" style="padding:0.3rem 0.55rem; font-size:0.75rem; border-color:var(--admin-gold); color:var(--admin-gold);" onclick="openEditOrderModal(${o.id})" title="Modify unpaid order before payment">
+                    ✏️ Edit
+                  </button>
+                ` : ''}
                 <button class="btn-gold" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="openOrderInvoiceModal('${o.order_number}')">
                   🖨️ Invoice
                 </button>
@@ -4897,9 +5008,16 @@
                 <td><span style="text-transform:uppercase; font-size:0.75rem;">${o.payment_method}</span></td>
                 <td><span class="badge-status ${o.status}">${o.status}</span></td>
                 <td>
-                  <button class="btn-gold" style="padding:0.25rem 0.5rem; font-size:0.75rem;" onclick="openOrderInvoiceModal('${o.order_number}')">
-                    🖨️ Invoice
-                  </button>
+                  <div class="actions-inline-group">
+                    ${o.status === 'pending' ? `
+                      <button class="btn-outline" style="padding:0.25rem 0.55rem; font-size:0.75rem; border-color:var(--admin-gold); color:var(--admin-gold);" onclick="openEditOrderModal(${o.id})" title="Modify unpaid order before payment">
+                        ✏️ Edit Order
+                      </button>
+                    ` : ''}
+                    <button class="btn-gold" style="padding:0.25rem 0.5rem; font-size:0.75rem;" onclick="openOrderInvoiceModal('${o.order_number}')">
+                      🖨️ Invoice
+                    </button>
+                  </div>
                 </td>
               </tr>
             `).join('');
@@ -5004,6 +5122,209 @@
         document.body.classList.remove('printing-modal');
         modal.classList.remove('print-modal-active');
       }, 1000);
+    }
+
+    // =========================================================================
+    // EDIT UNPAID CUSTOMER ORDER MODAL (BEFORE PAYMENT)
+    // =========================================================================
+    let editingOrderItems = [];
+    let editOrderCatalogCache = [];
+
+    async function openEditOrderModal(orderId) {
+      const errDiv = document.getElementById('editOrderError');
+      if (errDiv) { errDiv.style.display = 'none'; errDiv.textContent = ''; }
+
+      try {
+        const [orderRes, prodRes] = await Promise.all([
+          fetch(`/api/orders/${orderId}`, { headers: { 'Authorization': `Bearer ${token}` } }),
+          fetch('/api/products')
+        ]);
+        const orderData = await orderRes.json();
+        if (!orderRes.ok) throw new Error(orderData.error || 'Failed to load order');
+
+        const order = orderData.order;
+        if (order.status !== 'pending') {
+          showToast(`🔒 Order ${order.order_number} is already "${order.status}" and can no longer be edited.`);
+          return;
+        }
+
+        const prodData = prodRes.ok ? await prodRes.json() : { products: [] };
+        editOrderCatalogCache = prodData.products || [];
+
+        document.getElementById('editOrderId').value = order.id;
+        document.getElementById('editOrderNumberBadge').textContent = order.order_number;
+
+        const dmSelect = document.getElementById('editOrderDeliveryMethod');
+        const rawDm = String(order.delivery_method || 'standard').toLowerCase();
+        if (rawDm.includes('express')) dmSelect.value = 'express';
+        else if (rawDm.includes('same')) dmSelect.value = 'sameday';
+        else if (rawDm.includes('pick')) dmSelect.value = 'pickup';
+        else dmSelect.value = 'standard';
+
+        document.getElementById('editOrderDeliveryFee').value = Number(order.delivery_fee || 0);
+
+        const pmSelect = document.getElementById('editOrderPaymentMethod');
+        const rawPm = String(order.payment_method || 'gcash').toLowerCase();
+        if (rawPm.includes('maya')) pmSelect.value = 'maya';
+        else if (rawPm.includes('bank')) pmSelect.value = 'bank';
+        else if (rawPm.includes('cod')) pmSelect.value = 'cod';
+        else pmSelect.value = 'gcash';
+
+        document.getElementById('editOrderAddress').value = order.address || '';
+        document.getElementById('editOrderNotes').value = order.notes || '';
+
+        editingOrderItems = (order.items || []).map(it => ({
+          id: it.id || '',
+          name: it.name || 'Product',
+          category: it.category || (String(it.id || '').startsWith('o') ? 'oil' : 'wine'),
+          type: it.type || '',
+          price: Number(it.price) || 0,
+          qty: Math.max(1, parseInt(it.qty, 10) || 1)
+        }));
+
+        // Populate Add Product selector
+        const addSel = document.getElementById('editOrderAddProductSelect');
+        addSel.innerHTML = editOrderCatalogCache.map(p => {
+          const stock = Number(p.stock_quantity || 0);
+          return `<option value="${p.id}">${p.name} — ₱${formatMoney(p.price)} (${stock} in stock)</option>`;
+        }).join('');
+        document.getElementById('editOrderAddQty').value = 1;
+
+        renderEditOrderItems();
+        document.getElementById('editOrderModal').classList.add('active');
+      } catch (err) {
+        alert('Could not open order editor: ' + err.message);
+      }
+    }
+
+    function closeEditOrderModal() {
+      const modal = document.getElementById('editOrderModal');
+      if (modal) modal.classList.remove('active');
+    }
+
+    function renderEditOrderItems() {
+      const tbody = document.getElementById('editOrderItemsBody');
+      if (!tbody) return;
+      if (!editingOrderItems.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:1rem; color:#f87171;">No items left. Add at least one item before saving.</td></tr>';
+      } else {
+        tbody.innerHTML = editingOrderItems.map((it, idx) => `<tr><td><strong style="color:#fff;">${it.name}</strong></td><td style="text-align:center;">₱${formatMoney(it.price)}</td><td style="text-align:center;"><div style="display:inline-flex; align-items:center; gap:0.35rem;"><button type="button" class="btn-outline" style="padding:0.15rem 0.5rem; font-size:0.8rem;" onclick="adjustEditOrderItemQty(${idx}, -1)">−</button><input type="number" min="1" value="${it.qty}" onchange="setEditOrderItemQty(${idx}, this.value)" style="width:56px; text-align:center; background:#0b0e14; color:#fff; border:1px solid rgba(255,255,255,0.15); border-radius:4px; padding:0.2rem;"><button type="button" class="btn-outline" style="padding:0.15rem 0.5rem; font-size:0.8rem;" onclick="adjustEditOrderItemQty(${idx}, 1)">+</button></div></td><td style="text-align:center;"><strong style="color:var(--admin-gold);">₱${formatMoney(it.price * it.qty)}</strong></td><td style="text-align:center;"><button type="button" class="btn-danger" style="padding:0.2rem 0.5rem; font-size:0.75rem;" onclick="removeEditOrderItem(${idx})">✕</button></td></tr>`).join('');
+      }
+      recalculateEditOrderTotals();
+    }
+
+    function adjustEditOrderItemQty(idx, delta) {
+      if (!editingOrderItems[idx]) return;
+      const next = editingOrderItems[idx].qty + delta;
+      if (next <= 0) {
+        editingOrderItems.splice(idx, 1);
+      } else {
+        editingOrderItems[idx].qty = next;
+      }
+      renderEditOrderItems();
+    }
+
+    function setEditOrderItemQty(idx, val) {
+      if (!editingOrderItems[idx]) return;
+      const parsed = parseInt(val, 10);
+      editingOrderItems[idx].qty = isNaN(parsed) || parsed < 1 ? 1 : parsed;
+      renderEditOrderItems();
+    }
+
+    function removeEditOrderItem(idx) {
+      editingOrderItems.splice(idx, 1);
+      renderEditOrderItems();
+    }
+
+    function addProductToEditOrder() {
+      const prodId = document.getElementById('editOrderAddProductSelect').value;
+      const qty = Math.max(1, parseInt(document.getElementById('editOrderAddQty').value, 10) || 1);
+      const prod = editOrderCatalogCache.find(p => p.id === prodId);
+      if (!prod) return;
+
+      const existing = editingOrderItems.find(it => it.id === prod.id);
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        editingOrderItems.push({
+          id: prod.id,
+          name: prod.name,
+          category: prod.category,
+          type: prod.type || '',
+          price: Number(prod.price) || 0,
+          qty
+        });
+      }
+      renderEditOrderItems();
+    }
+
+    function handleEditOrderDeliveryChange() {
+      const dm = document.getElementById('editOrderDeliveryMethod').value;
+      const feeMap = { standard: 150, express: 250, sameday: 500, pickup: 0 };
+      document.getElementById('editOrderDeliveryFee').value = feeMap[dm] !== undefined ? feeMap[dm] : 0;
+      recalculateEditOrderTotals();
+    }
+
+    function recalculateEditOrderTotals() {
+      const totalItems = editingOrderItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+      const subtotal = editingOrderItems.reduce((s, it) => s + ((Number(it.price) || 0) * (Number(it.qty) || 0)), 0);
+      const fee = Math.max(0, parseFloat(document.getElementById('editOrderDeliveryFee').value) || 0);
+      const grand = subtotal + fee;
+      document.getElementById('editOrderTotalItemsCount').textContent = totalItems;
+      document.getElementById('editOrderSubtotalText').textContent = '₱' + formatMoney(subtotal);
+      document.getElementById('editOrderFeeText').textContent = '₱' + formatMoney(fee);
+      document.getElementById('editOrderGrandTotalText').textContent = '₱' + formatMoney(grand);
+    }
+
+    async function saveEditedOrder(e) {
+      e.preventDefault();
+      const errDiv = document.getElementById('editOrderError');
+      const saveBtn = document.getElementById('saveEditedOrderBtn');
+      errDiv.style.display = 'none';
+
+      if (!editingOrderItems.length) {
+        errDiv.textContent = 'Please keep or add at least one item in the order.';
+        errDiv.style.display = 'block';
+        return;
+      }
+
+      const orderId = document.getElementById('editOrderId').value;
+      const payload = {
+        items: editingOrderItems,
+        delivery_method: document.getElementById('editOrderDeliveryMethod').value,
+        delivery_fee: Math.max(0, parseFloat(document.getElementById('editOrderDeliveryFee').value) || 0),
+        payment_method: document.getElementById('editOrderPaymentMethod').value,
+        address: document.getElementById('editOrderAddress').value.trim(),
+        notes: document.getElementById('editOrderNotes').value.trim()
+      };
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+      try {
+        const res = await fetch(`/api/orders/${orderId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to update order');
+
+        closeEditOrderModal();
+        showToast(`✓ Order ${data.order.order_number} updated & inventory adjusted!`);
+        refreshAll();
+        if (activeCustomerData && document.getElementById('customerProfileModal').classList.contains('active')) {
+          openCustomerDossier(activeCustomerData.id);
+        }
+      } catch (err) {
+        errDiv.textContent = err.message;
+        errDiv.style.display = 'block';
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save Order Changes';
+      }
     }
 
     // Order Commercial Invoice Print Modal

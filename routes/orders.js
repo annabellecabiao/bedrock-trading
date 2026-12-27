@@ -189,6 +189,220 @@ router.get('/', authenticate, (req, res) => {
   }
 });
 
+// GET /api/orders/:id (Admin sees any; Viewer sees their own)
+router.get('/:id', authenticate, (req, res) => {
+  try {
+    const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const isOwner =
+      order.user_id === req.user.id ||
+      (order.email && req.user.email && order.email.toLowerCase() === req.user.email.toLowerCase());
+    if (req.user.role !== 'admin' && !isOwner) {
+      return res.status(403).json({ error: 'Access denied.' });
+    }
+
+    res.json({
+      order: {
+        ...order,
+        items: JSON.parse(order.items || '[]')
+      }
+    });
+  } catch (err) {
+    console.error('Fetch single order error:', err);
+    res.status(500).json({ error: 'Failed to fetch order' });
+  }
+});
+
+// PUT /api/orders/:id (Modify an unpaid/pending order before payment with automatic stock adjustment)
+router.put('/:id', authenticate, async (req, res) => {
+  try {
+    const existing = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    const isOwner =
+      existing.user_id === req.user.id ||
+      (existing.email && req.user.email && existing.email.toLowerCase() === req.user.email.toLowerCase());
+    if (req.user.role !== 'admin' && !isOwner) {
+      return res.status(403).json({ error: 'You do not have permission to edit this order.' });
+    }
+
+    if (existing.status !== 'pending') {
+      return res.status(400).json({
+        error: `Only unpaid (pending) orders can be modified. This order is already "${existing.status}".`
+      });
+    }
+
+    const {
+      items,
+      delivery_method,
+      delivery_fee,
+      payment_method,
+      customer_name,
+      phone,
+      email,
+      address,
+      barangay,
+      city,
+      province,
+      zip,
+      notes
+    } = req.body;
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'An order must contain at least one item.' });
+    }
+
+    // Normalize incoming items
+    const normalizedItems = items.map(it => {
+      const qty = Math.max(1, parseInt(it.qty, 10) || 1);
+      const price = parseFloat(it.price) || 0;
+      return {
+        id: it.id ? String(it.id).trim() : '',
+        name: String(it.name || 'Product').trim(),
+        category: it.category || (String(it.id || '').startsWith('o') ? 'oil' : 'wine'),
+        type: it.type || '',
+        price,
+        qty
+      };
+    });
+
+    const fee = delivery_fee !== undefined && delivery_fee !== null && delivery_fee !== ''
+      ? Math.max(0, parseFloat(delivery_fee) || 0)
+      : (parseFloat(existing.delivery_fee) || 0);
+
+    let totalItems = 0;
+    let itemsSubtotal = 0;
+    normalizedItems.forEach(it => {
+      totalItems += it.qty;
+      itemsSubtotal += it.price * it.qty;
+    });
+    const totalAmount = itemsSubtotal + fee;
+
+    let oldItems = [];
+    try {
+      oldItems = JSON.parse(existing.items || '[]');
+    } catch {
+      oldItems = [];
+    }
+
+    const oldQtyMap = aggregateItemQuantities(oldItems);
+    const newQtyMap = aggregateItemQuantities(normalizedItems);
+    const allProductIds = new Set([...oldQtyMap.keys(), ...newQtyMap.keys()]);
+
+    const getProductStmt = db.prepare('SELECT id, name, stock_quantity, in_stock FROM products WHERE id = ?');
+    const deductStmt = db.prepare(`
+      UPDATE products
+      SET stock_quantity = MAX(0, stock_quantity - ?),
+          in_stock = CASE WHEN (stock_quantity - ?) <= 0 THEN 0 ELSE in_stock END,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+    const restockStmt = db.prepare(`
+      UPDATE products
+      SET stock_quantity = stock_quantity + ?,
+          in_stock = 1,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    const updateOrderTx = db.transaction(() => {
+      // 1. Validate sufficient stock for any net quantity increase
+      for (const productId of allProductIds) {
+        const delta = (newQtyMap.get(productId) || 0) - (oldQtyMap.get(productId) || 0);
+        if (delta > 0) {
+          const prod = getProductStmt.get(productId);
+          if (!prod) continue;
+          const avail = Number(prod.stock_quantity) || 0;
+          if (avail < delta) {
+            const err = new Error(`Insufficient stock for "${prod.name}". Only ${avail} additional unit(s) available.`);
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+      }
+
+      // 2. Apply stock deltas (deduct increases, restore decreases/removals)
+      for (const productId of allProductIds) {
+        const delta = (newQtyMap.get(productId) || 0) - (oldQtyMap.get(productId) || 0);
+        if (delta === 0) continue;
+        const prod = getProductStmt.get(productId);
+        if (!prod) continue;
+        if (delta > 0) {
+          deductStmt.run(delta, delta, productId);
+        } else {
+          restockStmt.run(Math.abs(delta), productId);
+        }
+      }
+
+      // 3. Update order record
+      db.prepare(`
+        UPDATE orders SET
+          customer_name = ?,
+          email = ?,
+          phone = ?,
+          address = ?,
+          barangay = ?,
+          city = ?,
+          province = ?,
+          zip = ?,
+          delivery_method = ?,
+          delivery_fee = ?,
+          payment_method = ?,
+          items = ?,
+          total_items = ?,
+          total_amount = ?,
+          notes = ?
+        WHERE id = ?
+      `).run(
+        customer_name !== undefined ? String(customer_name).trim() : existing.customer_name,
+        email !== undefined ? String(email).trim() : existing.email,
+        phone !== undefined ? String(phone).trim() : existing.phone,
+        address !== undefined ? String(address).trim() : existing.address,
+        barangay !== undefined ? String(barangay).trim() : existing.barangay,
+        city !== undefined ? String(city).trim() : existing.city,
+        province !== undefined ? String(province).trim() : existing.province,
+        zip !== undefined ? String(zip).trim() : existing.zip,
+        delivery_method !== undefined ? String(delivery_method).trim() : existing.delivery_method,
+        fee,
+        payment_method !== undefined ? String(payment_method).trim() : existing.payment_method,
+        JSON.stringify(normalizedItems),
+        totalItems,
+        totalAmount,
+        notes !== undefined ? String(notes).trim() : existing.notes,
+        req.params.id
+      );
+
+      return db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
+    });
+
+    const updatedOrder = updateOrderTx();
+
+    safeSyncSeedData();
+    if (typeof db.syncDatabaseToPersistentStorage === 'function') {
+      await db.syncDatabaseToPersistentStorage();
+    }
+
+    res.json({
+      message: 'Order updated successfully!',
+      order: {
+        ...updatedOrder,
+        items: JSON.parse(updatedOrder.items || '[]')
+      }
+    });
+  } catch (err) {
+    if (err.statusCode === 400) {
+      return res.status(400).json({ error: err.message });
+    }
+    console.error('Update order error:', err);
+    res.status(500).json({ error: 'Failed to update order: ' + err.message });
+  }
+});
+
 // PATCH /api/orders/:id/status (Admin only) - Restores stock on cancel, re-deducts if un-cancelled
 router.patch('/:id/status', authenticate, requireRole('admin'), async (req, res) => {
   try {
